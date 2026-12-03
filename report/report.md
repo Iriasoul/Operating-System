@@ -36,7 +36,7 @@
 
 | 项目 | 环境 |
 | --- | --- |
-| 宿主环境 | Windows 下的 WSL `CompilerLab` |
+| 宿主环境 | Windows 下的 WSL  |
 | 目标平台 | RISC-V RV64、Sv39、QEMU `virt` 单 hart，使用默认 OpenSBI |
 | 构建工具 | `riscv64-unknown-elf-gcc` 15.1.0、GNU Make |
 | 模拟与调试 | `qemu-system-riscv64` 4.1.1、`riscv64-unknown-elf-gdb` |
@@ -235,7 +235,7 @@ Total Score: 130/130
 
 **负责人** 2410668-吕昊远
 
-本次用 `hello` 跟踪输出首字符 `H` 的 `SYS_putc`，调用号为 30。内核与用户 ELF 分别提供符号。客户机 GDB 连接 QEMU 后，以 `add-symbol-file obj/__user_hello.out` 加载用户符号，再从反汇编中定位实际 `ecall` 和 `sret` 指令。使用硬件断点，在第一次用户调用后以 `sepc == ecall 地址 + 4` 筛选与该调用配对的返回。
+本次用 `hello` 跟踪输出首字符 `H` 的 `SYS_putc`，调用号为 30。内核与用户 ELF 分别提供符号。客户机 GDB 连接 QEMU 后，以 `add-symbol-file obj/__user_hello.out` 加载用户符号，在 `user/libs/syscall.c:18` 下断点；命中后用 `x/8i $pc` 和 `si` 走到 `ecall`（`0x8000a0`），再在 `__alltraps`（`0xffffffffc0200e6c`）和 `sret`（`0xffffffffc0200f32`）下断点。宿主 GDB 附加到 QEMU 进程，在 `riscv_cpu_do_interrupt()` 和 `helper_sret()` 入口下断点，分别观察陷入和返回。
 
 | 观测位置 | `pc` | 实测寄存器与含义 |
 | --- | --- | --- |
@@ -244,13 +244,48 @@ Total Score: 130/130
 | S 态执行 `sret` 前 | `0xffffffffc0200f32` | `sepc=0x8000a4`、`a0=0`，`sstatus.SPP=0` |
 | 返回 U 态 | `0x8000a4` | 下一条指令保存 `a0`，用户栈指针与调用前一致 |
 
-<!-- 如已完成宿主 GDB 实拍，可在此插入 images/lab5-double-gdb.png。 -->
+客户机与宿主两侧的实测截图如下。
+
+![客户机 GDB 停在用户态 ecall 前](images/lab5-gdb-03-ecall.jpg)
+
+图 3 客户机 GDB 停在用户态 `ecall` 前（`0x8000a0`），`a0=30`、`a1=0x48`、`sp` 为用户栈。
+
+![宿主 GDB 在 riscv_cpu_do_interrupt 命中](images/lab5-gdb-04-host-interrupt.jpg)
+
+图 4 宿主 GDB 在 QEMU `riscv_cpu_do_interrupt` 命中：`exception_index=8`、`priv=0`、`pc=0x8000a0`、`stvec=__alltraps`、`medeleg[8]=1`。
+
+![客户机 GDB 在 __alltraps 入口](images/lab5-gdb-05-alltraps.jpg)
+
+图 5 客户机 GDB 在 `__alltraps` 入口：`scause=8`、`sepc=0x8000a0`、`sstatus&0x122=0x20`，`sp` 仍是用户栈。
+
+![客户机 GDB 在 sret 前](images/lab5-gdb-06-sret.jpg)
+
+图 6 客户机 GDB 在 `sret` 前：`sepc=0x8000a4`、`sstatus&0x122=0x20`、`a0=0`。
+
+![客户机 GDB 返回用户态](images/lab5-gdb-07-return.jpg)
+
+图 7 客户机 GDB 返回用户态 `0x8000a4`：`a0=0`，用户栈恢复为 `0x7ffffe50`。
+
+![宿主 GDB 在 helper_sret 命中并确认返回 U 态](images/lab5-gdb-08-host-sret.jpg)
+
+图 8 宿主 GDB 在 `helper_sret` 命中：`env->sepc=0x8000a4`、`priv=1`；继续执行后 `priv=0`、`SIE=1`，确认已回到 U 态。
 
 **QEMU 源码对照。** QEMU 4.1.1 的 `riscv_cpu_do_interrupt()` 根据虚拟 CPU 的当前特权级确定 `ecall` 对应的异常号。若该异常委托给 S 态，函数写入 `scause`、`sepc`，更新 `SPP` 等状态位，把 PC 指向 `stvec` 对应入口并切到 S 态。`helper_sret()` 从 `sepc` 读取返回地址，再按 `SPP` 和 `SPIE` 恢复相应的特权级与中断状态。`sepc` 增加 4 发生在 ucore 的 `exception_handler()`。[异常分派源码](https://github.com/qemu/qemu/blob/v4.1.1/target/riscv/cpu_helper.c#L473-L531) · [返回指令源码](https://github.com/qemu/qemu/blob/v4.1.1/target/riscv/op_helper.c#L68-L94)
 
 **TCG 与 Lab2 的联系。** 本次用 `-d in_asm,op` 核对了两条指令的翻译输出。`0x8000a0` 的 `ecall` 所在块生成带异常号 `0x8` 的 `call raise_exception`，`0xffffffffc0200f32` 的 `sret` 所在块生成 `call sret`，两条路径都结束当前翻译块。TCG 将来宾指令转换为宿主可执行的代码，按翻译块缓存，块的匹配还依赖虚拟 CPU 状态。Lab2 的页表观测重点是取指或数据访问触发的软件 MMU 地址转换。Lab5 在同一个模拟执行框架内观察指令异常、CSR 更新和特权级切换。[QEMU Translator Internals](https://www.qemu.org/docs/master/devel/tcg.html)
 
-本节的寄存器表来自客户机 GDB 实测，宿主侧结合 QEMU 4.1.1 源码和实际 TCG 输出分析。本机安装的 QEMU 可执行文件已剥离调试符号，双 GDB 的宿主断点现场尚待补充。此次借助 Codex 从用户 ELF 与内核镜像中查找两条指令的实际地址，并用返回地址条件将 `sret` 与本次 `ecall` 配对。[调试提示词](prompt.md#分支任务提示词-gdb-跟踪系统调用)
+**调试细节与观察。** 调试中遇到的几处细节：
+
+- **两套符号表互不相通。** 客户机 GDB 只加载 `bin/kernel` 和 `obj/__user_hello.out`，宿主 GDB 只认 QEMU 自身的符号。准备过程中在客户机终端敲 `b riscv_cpu_do_interrupt`，得到 `Function "riscv_cpu_do_interrupt" not defined`；宿主 GDB 同样不认 `__alltraps`。这说明双 GDB 不是两个调试器看同一个目标，而是两个调试器分别看客户机程序和 QEMU。
+- **U 态读不了 S 态 CSR。** 在 `0x8000a0` 处尝试 `p/x $sstatus` 会得到 `remote failure reply '14'`。QEMU 的 GDB stub 读 CSR 仍走 `riscv_csrrw()` 并检查 `env->priv < csr_priv`，所以 `scause`、`sepc`、`sstatus` 只能在 `__alltraps`、`sret` 这些 S 态停靠点读；返回 U 态后只看通用寄存器。这个失败本身也反证了特权级已经切换。
+- **两个 GDB 的暂停关系。** 宿主 GDB 附加的是 QEMU 进程，WSL 的 `ptrace_scope=1` 要求 `sudo`；宿主 GDB 暂停时 QEMU 的 vCPU 线程被 ptrace 停住，所以每一轮都要宿主先 `c`、客户机后 `c`/`si`。`riscv_cpu_do_interrupt` 的断点要在第一次命中后立刻 `d 1`，否则 `sys_putc` 经 `sbi_console_putchar` 发出的 S 态 ecall 会再次命中。
+
+**与大模型的交互。** 这次调试中，大模型主要用在两件事上。遇到问题时先把现象压成一个可验证的问题（哪个函数、哪条指令、哪个断点），让模型给出源码位置或机制，再用 GDB 实测或 QEMU 源码复核：
+
+1. **定位 QEMU 的 ecall/sret 处理代码。** 先问“QEMU 4.1.1 从 U 态执行 ecall 到进入 S 态、以及 sret 返回，分别经过哪些函数”。模型给出 `riscv_cpu_do_interrupt()`（`target/riscv/cpu_helper.c:503`）和 `helper_sret()`（`target/riscv/op_helper.c:74`），并解释 `ecall_cause_map` 由当前特权级得到异常号、`medeleg` 的 bit 8 决定是否委托给 S 态、`mstatus` 的 SPP/SPIE/SIE 如何更新。随后用宿主 GDB 在两个入口下断点，实测 `exception_index=8`、`medeleg[8]=1`、`priv` 从 0 到 1 再回到 0，与模型给出的流程一致。
+2. **解释断点“看起来不生效”。** 设计客户机流程时，模型指出 QEMU 的断点只在新翻译基本块时检查，插入断点时按当前特权级作废旧块；U 态下内核地址没有 `PTE_U`，作废失败，所以要先 `si`（触发 `tb_flush`）再下内核断点。按这个顺序改成“`si` 到 `ecall` → 下 `__alltraps`/`sret` 断点 → `c`”，断点稳定命中。
+
+本节的寄存器表来自客户机 GDB 实测，宿主侧来自对 `~/qemu-4.1.1` 未剥离 QEMU 的实机断点跟踪。宿主 GDB 在 `riscv_cpu_do_interrupt()` 与 `helper_sret()` 的入口命中，分别读到异常号、`priv`、`stvec`、`sepc` 等现场（图 4、图 8）。此次借助 Codex 从用户 ELF 与内核镜像中查找两条指令的实际地址，并以本次 `ecall` 之后遇到的第一条 `sret` 作为配对的返回。[调试提示词](prompt.md#分支任务提示词-gdb-跟踪系统调用)
 
 ## 六、实验总结与收获
 

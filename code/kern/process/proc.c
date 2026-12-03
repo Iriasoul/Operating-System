@@ -329,7 +329,7 @@ release_current_mm(void)
     }
 }
 
-//lab5 function3 YOUR CODE update copy_mm
+//lab5 function3 2412449 update copy_mm
 
 static int
 copy_mm(uint32_t clone_flags, struct proc_struct *proc)
@@ -406,7 +406,7 @@ init_main(void *arg)
     panic("initproc resumed after the last user process exited.\n");
 }
 
-//lab5 function3 YOUR CODE
+//lab5 function3 2412449
 
 static void
 copy_thread(struct proc_struct *proc, uintptr_t esp, struct trapframe *tf)
@@ -465,7 +465,7 @@ fork_out:
     return ret;
 }
 
-//lab5 function4 YOUR CODE
+//lab5 function4 2410668
 
 // do_exit - called by sys_exit
 //   1. call exit_mmap & put_pgdir & mm_destroy to free the almost all memory space of process

@@ -1,6 +1,6 @@
 # 小组实验提示词记录
 
-本文件沿用课程的 `[PROMPT]`、`[RELY]`、`[GUARANTEE]`、`[SPECIFICATION]` 四段式结构。以下是根据指导书、Lab5 源码、Git 提交和本轮验证整理的可复用提示词。模块一、二以提交 `48cb0a2` 中的实现为依据，联调记录对应实际观测到的现象。
+本文件沿用课程的 `[PROMPT]`、`[RELY]`、`[GUARANTEE]`、`[SPECIFICATION]` 四段式结构，以下是全部的提示词：
 
 ## 提示词 1 用户态系统调用
 
@@ -168,9 +168,9 @@ do_exit 发布退出码和僵尸状态，父进程获得一次回收机会。do_
 客户机记录可对应到同一次调用，按观测值解释状态变化。宿主源码阅读与实际断点现场分别记录。
 
 [SPECIFICATION]
-1. 在客户机 GDB 加载内核和用户符号，用反汇编定位实际 ecall 与 sret。
-2. ecall 前记录 pc、sp、a0、a1。到 __alltraps 后核对 scause、sepc、sstatus、sscratch。
-3. 以 sepc 等于原 ecall 地址加 4 为条件捕获 sret，核对 a0。返回后验证 pc、sp 与用户指令。
-4. 如果有带符号的 QEMU，用宿主 GDB 捕获 riscv_cpu_do_interrupt 和 helper_sret，对照虚拟 CPU 的异常号、特权级和返回地址。
+1. 在客户机 GDB 加载内核和用户符号，在 user/libs/syscall.c:18 下断点，命中后用 x/8i $pc 和 si 走到 ecall。
+2. ecall 前记录 pc、sp、a0、a1。到 __alltraps 后核对 scause、sepc、sstatus 的 SPP/SPIE/SIE 和 sp（断点位于首条指令之前，sp 仍是用户栈）。
+3. 在 __alltraps 和 sret 处下断点，继续执行；以本次 ecall 之后遇到的第一条 sret 作为配对的返回，核对 sepc、sstatus 和 a0。返回后验证 pc、sp 与用户指令。
+4. 用带符号的 QEMU，宿主 GDB 附加到 QEMU 进程，在 riscv_cpu_do_interrupt 和 helper_sret 入口下断点，对照虚拟 CPU 的异常号、特权级和返回地址。
 5. 用 -d in_asm,op 核对这两条指令生成的 helper 调用，说明 TCG 翻译块与 Lab2 软件 MMU 地址翻译的联系，并记录遇到的符号或断点定位问题。
 ~~~~
