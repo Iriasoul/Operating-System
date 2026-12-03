@@ -118,7 +118,7 @@ do_exit 发布退出码和僵尸状态，父进程获得一次回收机会。do_
 - 首次完整评分 123/130，divzero 实际输出 value is 0.，评分期望 value is -1.。
 
 [GUARANTEE]
-修复与真实失败一一对应。保留现有评分断言和原有 13 个评分用例，并报告复跑结果。
+修复与真实失败一一对应。保留现有评分断言和原有 13 个评分用例，并报告重新运行结果。
 
 [SPECIFICATION]
 1. 补齐页分配器注册并恢复 kva2page 的指针类型。
@@ -168,7 +168,7 @@ do_exit 发布退出码和僵尸状态，父进程获得一次回收机会。do_
 客户机记录可对应到同一次调用，按观测值解释状态变化。宿主源码阅读与实际断点现场分别记录。
 
 [SPECIFICATION]
-1. 在客户机 GDB 加载内核和用户符号，在 user/libs/syscall.c:18 下断点，命中后用 x/8i $pc 和 si 走到 ecall。
+1. 在客户机 GDB 加载内核和用户符号，在 user/libs/syscall.c:18 下断点，命中后用 x/8i $pc 查看反汇编，再用 si 单步执行到 ecall。
 2. ecall 前记录 pc、sp、a0、a1。到 __alltraps 后核对 scause、sepc、sstatus 的 SPP/SPIE/SIE 和 sp（断点位于首条指令之前，sp 仍是用户栈）。
 3. 在 __alltraps 和 sret 处下断点，继续执行；以本次 ecall 之后遇到的第一条 sret 作为配对的返回，核对 sepc、sstatus 和 a0。返回后验证 pc、sp 与用户指令。
 4. 用带符号的 QEMU，宿主 GDB 附加到 QEMU 进程，在 riscv_cpu_do_interrupt 和 helper_sret 入口下断点，对照虚拟 CPU 的异常号、特权级和返回地址。

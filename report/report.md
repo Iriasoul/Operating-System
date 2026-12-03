@@ -4,14 +4,13 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| **实验名称** | Lab 5 用户程序 |
+| **实验名称** | Lab 5：用户程序 |
 | **小组成员** | 2412449-石晨昊、2410966-王策、2410668-吕昊远 |
-| **整机验证日期** | 2026-11-27 |
-| **实验分支** | `lab5` |
+| **完成日期** | 2026-12-03 |
 
 ### 小组分工
 
-| 成员 | 负责模块 |
+| 成员 | 负责的模块 |
 | --- | --- |
 | 2410966-王策 | 模块一、模块二 |
 | 2412449-石晨昊 | 模块三、Challenge |
@@ -21,9 +20,9 @@
 
 | 成员 | 报告分工 |
 | --- | --- |
-| 2410966-王策 | 模块一、模块二的实现说明、提示词与验证记录 |
-| 2412449-石晨昊 | 模块三、Challenge 的实现说明、提示词与验证记录 |
-| 2410668-吕昊远 | 模块四的实现说明、提示词与验证记录，分支任务记录 |
+| 2410966-王策 | 实验目的，实验环境，模块一、模块二的具体实现 |
+| 2412449-石晨昊 | 模块三、Challenge 的实现与说明，提示词记录与报告整合 |
+| 2410668-吕昊远 | 模块四、分支任务的具体实现、报告修改与完善 |
 
 ## 一、实验目的
 
@@ -51,7 +50,7 @@
 
 ### 3.1 本章节的逻辑主线
 
-Lab4 已建立内核线程和调度机制。Lab5 在此基础上为进程建立用户地址空间、切换到 U 态，并把 U 态发起的请求交给内核处理。程序成功启动后，`fork` 创建新的执行流，`exit` 和 `wait` 回收新进程及其资源，`yield`、时钟抢占和 `kill` 让其余进程继续推进。
+在 Lab4 中，我们已经建立了内核线程和调度机制；Lab5 在此基础上进一步实现用户进程，主要包含用户地址空间的建立、U 态切换的维护，以及如何把 U 态发起的请求交给内核处理。功能上与也上次实验较为类似：程序成功启动后，`fork` 创建新的执行流，`exit` 和 `wait` 回收新进程及其资源，`yield`、时钟抢占和 `kill` 则负责让其余进程继续推进。
 
 ~~~text
 kern_init → proc_init → idleproc 调度 initproc → init_main
@@ -64,10 +63,10 @@ kern_init → proc_init → idleproc 调度 initproc → init_main
 
 ### 3.2 功能的逐步实现
 
-1. 模块一统一系统调用入口，确定编号、参数、返回值和返回地址的寄存器约定。
-2. 模块二构造首个用户进程的 ELF 映射、用户栈和中断帧，使启动链真正到达 U 态。
-3. 模块三构造子进程控制块、内核栈和独立页表，并管理父子关系。Challenge 在这个调用路径上引入写时复制。
-4. 模块四让退出进程先释放用户地址空间，再由父进程回收内核栈和 PCB，并处理等待唤醒、抢占与孤儿进程收养。
+1. 模块一：统一系统调用入口，确定编号、参数、返回值和返回地址的寄存器约定。
+2. 模块二：构造首个用户进程的 ELF 映射、用户栈和中断帧，使启动链真正到达 U 态。
+3. 模块三：构造子进程控制块、内核栈和独立页表，并管理父子关系；并在这一调用路径上引入写时复制的相关实现（Challenge）。
+4. 模块四：完善退出进程，先释放用户地址空间，再由父进程回收内核栈和 PCB，并处理等待唤醒、抢占与孤儿进程收养。
 
 ## 四、实验内容与实现
 
@@ -77,21 +76,32 @@ kern_init → proc_init → idleproc 调度 initproc → init_main
 
 #### 模块功能描述
 
-`exception_handler()` 接收 `CAUSE_USER_ECALL`，`syscall()` 分发 `exit`、`fork`、`wait`、`exec`、`yield`、`kill`、`getpid`、`putc`、`pgdir`。系统调用由 [trap.c](../code/kern/trap/trap.c) 转入 [syscall.c](../code/kern/syscall/syscall.c)，用户态寄存器约定见 [用户库封装](../code/user/libs/syscall.c)。
+**需要实现/修改的函数：**
 
-#### 最终提示词与 spec 设计
+```c
+void exception_handler(struct trapframe *tf);
+void syscall(void);
+```
 
-`PROMPT` 限定异常入口和分发表。`RELY` 给出 `pushregs`、`trapframe` 和 `SYS_*`，使实现和用户库采用相同的 ABI。`GUARANTEE` 固定 `a0` 的输入与输出含义。`SPECIFICATION` 逐项约束返回地址推进、合法编号、表内空项和越界编号，并规定用户指针交给对应内核入口核查。[提示词 1](prompt.md#提示词-1-用户态系统调用)
+**功能说明：**
 
-#### 核心实现与理解
+`exception_handler()` 接收 `CAUSE_USER_ECALL`，把请求交给 `syscall()`；后者按编号分发 `exit`、`fork`、`wait`、`exec`、`yield`、`kill`、`getpid`、`putc`、`pgdir`。用户库把调用号放进 `a0`，最多五个参数放进 `a1` 到 `a5`，寄存器约定见[用户库封装](../code/user/libs/syscall.c)。系统调用由 [trap.c](../code/kern/trap/trap.c) 转入 [syscall.c](../code/kern/syscall/syscall.c)。
 
-用户库把调用号放进 `a0`，最多五个参数放进 `a1` 到 `a5`。进入 trap 后，`exception_handler()` 将保存的 `epc` 增加 4，使返回地址落在 `ecall` 的下一条指令。`syscall()` 先检查调用号范围和函数指针，再分发并把结果写回 `tf->gpr.a0`，未知调用返回 `-E_INVAL`。`wait` 和 `exec` 对用户指针的检查结合了进程 VMA 与有效用户页表项。
+进入 trap 后，`exception_handler()` 先将保存的 `epc` 增加 4，使返回地址落在 `ecall` 的下一条指令；`syscall()` 再检查调用号范围和函数指针，把结果写回 `tf->gpr.a0`，未知调用则返回 `-E_INVAL`。`wait` 和 `exec` 对用户指针的检查则结合了进程 VMA 与有效用户页表项。
 
-`SAVE_ALL` 根据 `sscratch` 区分进入异常时使用的栈，用户态陷入时用它换入内核栈，保存原用户栈指针。`RESTORE_ALL` 依据 `sstatus.SPP` 决定返回用户态前是否在 `sscratch` 重新登记内核栈顶，并最后恢复 `sp`。`sret` 根据恢复的 `sepc` 和状态寄存器继续执行。[trapentry.S](../code/kern/trap/trapentry.S)
+`SAVE_ALL` 根据 `sscratch` 区分进入异常时使用的栈，用户态陷入时用它换入内核栈，保存原用户栈指针。而 `RESTORE_ALL` 则依据 `sstatus.SPP` 决定返回用户态前是否在 `sscratch` 重新登记内核栈顶，最后再恢复 `sp`。`sret` 根据恢复的 `sepc` 和状态寄存器继续执行。[trapentry.S](../code/kern/trap/trapentry.S)
+
+#### 最终提示词
+
+提示词主要需要注意限定异常入口和分发表：`RELY` 给出 `pushregs`、`trapframe` 和 `SYS_*`，确保实现和用户库采用相同的 ABI；`SPECIFICATION` 则逐项约束返回地址推进、合法编号、表内空项和越界编号，并规定用户指针交给对应内核入口核查，以保证约束边界。完整提示词见[提示词 1](prompt.md#提示词-1-用户态系统调用)
 
 #### 实现迭代过程
 
-提交 `48cb0a2` 已包含分发入口和上下文恢复的实现。报告按实际接口整理提示词与 spec。评分中的 `test_lab5_syscall()` 验证 `getpid`、`epc` 前移和非法编号，客户机 GDB 又在真实 `ecall` 上核对了实参、返回值与返回地址。
+本模块经历 1 次实现迭代。
+
+##### 第一次迭代
+
+**最终结果：** 完成了包含分发入口和上下文恢复的实现，并通过测试验证了 `getpid`、`epc` 前移和非法编号等，同时使用 GDB 在真实 `ecall` 上核对了实参、返回值与返回地址，均与预期一致。
 
 ### 功能模块二 · 创建并装载第一个用户进程
 
@@ -99,23 +109,40 @@ kern_init → proc_init → idleproc 调度 initproc → init_main
 
 #### 模块功能描述
 
-`proc_init()` 创建 `idleproc` 和 `initproc`，`init_main()` 再创建暂时在 S 态运行的 `user_main`。`kernel_execve()` 将这个内核线程转换为执行目标 ELF 的用户进程。`do_wait()` 负责等待子进程和最终回收。相关实现集中于 [proc.c](../code/kern/process/proc.c)。
+**需要实现/修改的函数：**
 
-#### 最终提示词与 spec 设计
+```c
+void proc_init(void);
+int kernel_thread(int (*fn)(void *), void *arg, uint32_t clone_flags);
+static int init_main(void *arg);
+static int user_main(void *arg);
+static int kernel_execve(const char *name, unsigned char *binary, size_t size);
+int do_execve(const char *name, size_t len, unsigned char *binary, size_t size);
+static int load_icode(unsigned char *binary, size_t size);
+int do_wait(int pid, int *code_store);
+```
 
-将启动分为选择镜像、装载段、构造现场、异常返回和回收五步。spec 对 ELF 的边界、页权限、BSS 清零、用户栈、失败清理和 `wait` 写回分别给出条件。`RELY` 同时列出链入内核的 ELF 符号和 trap 恢复入口，确保首个进程实际能回到 U 态。[提示词 2](prompt.md#提示词-2-首个用户进程的创建与装载)
+**功能说明：**
 
-#### 核心实现与理解
+`proc_init()` 创建 `idleproc` 和 `initproc`，`init_main()` 再创建一个暂时在 S 态运行的 `user_main`，后者选择编译时嵌入的默认程序 `exit`，也可由评分构建的 `TEST` 指定其他 ELF。`kernel_execve()` 负责把这个内核线程转换为执行目标 ELF 的用户进程。相关实现则主要集中于 [proc.c](../code/kern/process/proc.c)。
 
-`user_main()` 选择编译时嵌入的默认程序 `exit`，也可由评分构建的 `TEST` 指定其他 ELF。`load_icode()` 检查 ELF 头、程序头表与文件段的范围，通过 `mm_map()` 建立 VMA。它给 `PT_LOAD` 段分配用户页，按照段标志设置 R/W/X 权限，先清零再复制文件字节，因此 `p_memsz` 超出 `p_filesz` 的部分保留为零。用户栈建立 VMA 后，栈顶四页分配并清零。
+装载则由 `load_icode()` 完成：它检查 ELF 头、程序头表与文件段的范围，通过 `mm_map()` 建立 VMA；给 `PT_LOAD` 段分配用户页，按照段标志设置 R/W/X 权限，先清零再复制文件字节，因此 `p_memsz` 超出 `p_filesz` 的部分保留为零。用户栈建立 VMA 后，栈顶四页也分配并清零。
 
-加载成功后，内核更新 `current->mm` 和页表，设置 `tf->epc` 为 ELF 入口、`tf->gpr.sp` 为 `USTACKTOP`、清除 `SPP` 并设置 `SPIE`。`kernel_execve()` 直接调用 `forkrets()` 进入已有恢复路径。用户进程再次调用 `exec` 时，内核先核对并暂存来自旧地址空间的镜像，再切回内核页表并释放旧地址空间，之后装载新映像。
+加载成功后，内核更新 `current->mm` 和页表，设置 `tf->epc` 为 ELF 入口、`tf->gpr.sp` 为 `USTACKTOP`、清除 `SPP` 并设置 `SPIE`。`kernel_execve()` 直接调用 `forkrets()` 进入已有恢复路径。而当用户进程再次调用 `exec` 时，内核先核对并暂存来自旧地址空间的镜像，再切回内核页表并释放旧地址空间，之后装载新映像。
 
-`do_wait()` 支持指定子进程和等待任意子进程。存在存活子进程时，父进程以 `WT_CHILD` 睡眠。找到僵尸子进程时先写回退出码，再解除哈希和进程树登记，最后释放其内核栈和 PCB。`init_main()` 验证全部用户进程回收后的进程数和空闲页数，完成后转入睡眠。
+`do_wait()` 负责等待子进程和最终回收，支持指定子进程和等待任意子进程。若存在存活子进程，父进程则以 `WT_CHILD` 睡眠。找到僵尸子进程时先写回退出码，再解除哈希和进程树登记，最后释放其内核栈和 PCB。`init_main()` 最后验证全部用户进程回收后的进程数和空闲页数，完成后便转入睡眠。
+
+#### 最终提示词
+
+提示词将启动分为选择镜像、装载段、构造现场、异常返回和回收五步。`SPECIFICATION` 对 ELF 的边界、页权限、BSS 清零、用户栈、失败清理和 `wait` 写回分别给出条件；`RELY` 同时列出链入内核的 ELF 符号和 trap 恢复入口，确保首个进程实际能回到 U 态。完整提示词见[提示词 2](prompt.md#提示词-2-首个用户进程的创建与装载)
 
 #### 实现迭代过程
 
-提交 `48cb0a2` 记录了装载链路。整机联调补齐进程树与退出逻辑后，`hello` 验证进入用户态，`testbss` 验证段装载和零初始化，`exit` 与 `badarg` 分别验证正常退出码与非法等待参数。以上结果来自最终整机验证。
+本模块经历 1 次实现迭代。
+
+##### 第一次迭代
+
+**最终结果：** 提交 `48cb0a2` 记录了装载链路。整机联调补齐进程树与退出逻辑后，`hello` 验证进入用户态，`testbss` 验证段装载和零初始化，`exit` 与 `badarg` 分别验证正常退出码与非法等待参数。以上结果来自最终整机验证。
 
 ### 功能模块三 · 复制用户进程
 
@@ -123,23 +150,47 @@ kern_init → proc_init → idleproc 调度 initproc → init_main
 
 #### 模块功能描述
 
-`do_fork()` 创建 PCB、内核栈和子进程执行现场，`copy_mm()` 决定共享或复制地址空间，`dup_mmap()` 复制 VMA，`copy_range()` 建立目标页映射。[proc.c](../code/kern/process/proc.c) · [vmm.c](../code/kern/mm/vmm.c) · [pmm.c](../code/kern/mm/pmm.c)
+**需要实现/修改的函数：**
 
-#### 最终提示词与 spec 设计
+```c
+int do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf);
+static int copy_mm(uint32_t clone_flags, struct proc_struct *proc);
+int dup_mmap(struct mm_struct *to, struct mm_struct *from);
+int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, bool cow);
+static void copy_thread(struct proc_struct *proc, uintptr_t esp, struct trapframe *tf);
+```
 
-spec 分别描述内核线程、`CLONE_VM` 与普通用户 `fork` 的地址空间关系。成功条件同时覆盖父子返回值、子进程登记和可运行状态。失败条件按 PCB、栈、根页表、VMA 与叶子映射的取得顺序写出对应的回收要求。[提示词 3](prompt.md#提示词-3-复制用户进程)
+**功能说明：**
 
-#### 核心实现与理解
+`do_fork()` 负责创建 PCB、内核栈和子进程执行现场，而 `copy_mm()` 决定共享还是复制地址空间，`dup_mmap()` 则复制 VMA，`copy_range()` 再建立目标页映射，其相关实现则分布在 [proc.c](../code/kern/process/proc.c)、[vmm.c](../code/kern/mm/vmm.c) 和 [pmm.c](../code/kern/mm/pmm.c)。
 
-父进程没有 `mm` 时，子进程沿用内核页表。设置 `CLONE_VM` 时，共享 `mm` 并增加其进程引用。普通用户 `fork` 建立独立根页表，持有源 `mm` 的锁复制 VMA 与有效页映射。`copy_range()` 具备逐页复制路径，当前普通 `fork` 选择 COW 路径。
+当父进程没有 `mm` 时，子进程沿用内核页表；设置 `CLONE_VM` 时，则需共享 `mm` 并增加其进程引用。普通用户 `fork` 建立独立根页表，持有源 `mm` 的锁复制 VMA 与有效页映射。`copy_range()` 具备逐页复制路径，当前普通 `fork` 选择 COW 路径。
 
-`copy_thread()` 在新内核栈上复制 trapframe，将子进程的 `a0` 设为零，把首次调度的返回地址设为 `forkret`。父进程的系统调用返回值由分发器写为子 PID。PID、哈希表和父子链表在关中断区间完成登记，然后才将子进程置为可运行。切换到不同根页表时，同步更新 `satp` 和 TLB。
+`copy_thread()` 在新内核栈上复制 trapframe，将子进程的 `a0` 设为零，把首次调度的返回地址设为 `forkret`。父进程的系统调用返回值由分发器写为子 PID。PID、哈希表和父子链表则在关中断区间完成登记，然后才将子进程置为可运行。切换到不同根页表时，同步更新 `satp` 和 TLB。
 
-若复制中途失败，子进程尚未发布，已建立的映射、页表、VMA、内核栈与 PCB 会被回收。源页若已变为 COW，保留该标记。单一引用的源页下次写入时可直接恢复写权限。
+若复制中途失败，子进程尚未发布，那么已建立的映射、页表、VMA、内核栈与 PCB 会被回收。源页若已变为 COW，则需要保留该标记。单一引用的源页下次写入时可直接恢复写权限。
+
+#### 最终提示词
+
+提示词分别描述内核线程、`CLONE_VM` 与普通用户 `fork` 的地址空间关系。其中，成功条件同时覆盖父子返回值、子进程登记和可运行状态；失败处理由 `SPECIFICATION` 按 PCB、栈、根页表、VMA 与叶子映射的取得顺序写出对应的回收要求。完整提示词见[提示词 3](prompt.md#提示词-3-复制用户进程)
 
 #### 实现迭代过程
 
-检查时发现原 `copy_mm()` 只允许内核线程，且旧 `do_fork()` 将子进程放入全局链表，却没有挂入父进程的子链表，按任意子进程等待时便无法枚举它。实现改用 `set_links()`，并加入 VMA 与页映射复制。QEMU 的 `forktest` 验证批量创建和等待，`forktree` 验证多层进程树退出与最终回收。
+本模块经历 1 次实现迭代。
+
+##### 第一次迭代
+
+**遇到的问题：**
+
+- 原 `copy_mm()` 只允许内核线程，普通用户进程的 `fork` 无法复制地址空间。
+- 旧 `do_fork()` 将子进程放入全局链表，却没有挂入父进程的子链表，按任意子进程等待时便无法枚举它。
+
+**问题解决策略：**
+
+- 针对 `copy_mm()`：按父进程是否持有 `mm` 区分内核线程、`CLONE_VM` 和普通用户 `fork` 三种情形，补上 VMA 与页映射的复制。
+- 针对父子链表：改用 `set_links()`，在关中断区间同时完成全局链表和父进程子链表的登记。
+
+**最终结果：** QEMU 的 `forktest` 验证批量创建和等待，`forktree` 验证多层进程树退出与最终回收。
 
 ### 功能模块四 · 退出、让出与终止
 
@@ -147,26 +198,53 @@ spec 分别描述内核线程、`CLONE_VM` 与普通用户 `fork` 的地址空�
 
 #### 模块功能描述
 
-`do_exit()` 负责退出与父子关系收束，`do_yield()` 请求调度，`do_kill()` 标记目标退出，并在目标处于可打断的等待时唤醒它。相关逻辑连接 [proc.c](../code/kern/process/proc.c)、[trap.c](../code/kern/trap/trap.c) 和 [sched.c](../code/kern/schedule/sched.c)。
+**需要实现/修改的函数：**
 
-#### 最终提示词与 spec 设计
+```c
+int do_exit(int error_code);
+int do_yield(void);
+int do_kill(int pid);
+```
 
-spec 以状态转换描述退出、睡眠、唤醒和回收。对 `kill` 分别规定目标不存在、重复请求和可打断等待的行为，对 `exit` 规定仍在使用的内核栈交给父进程回收。调度验收使用主动让出、一直运行的子进程和被终止的等待者。[提示词 4](prompt.md#提示词-4-退出让出与终止)
+**功能说明：**
 
-#### 核心实现与理解
+`do_exit()` 负责退出与父子关系收束，`do_yield()` 请求调度，`do_kill()` 标记目标退出，并在目标处于可打断的等待时唤醒它；相关逻辑连接 [proc.c](../code/kern/process/proc.c)、[trap.c](../code/kern/trap/trap.c) 和 [sched.c](../code/kern/schedule/sched.c)。
 
 `do_exit()` 先将当前进程切回内核页表，减少旧 `mm` 的进程引用，最后一个使用者退出时回收映射和页表。随后在关中断区间发布 `PROC_ZOMBIE` 和退出码，唤醒等待中的父进程，把仍存在的子进程交给 `initproc`，最后调度其他可运行进程。
 
-`do_yield()` 设置 `need_resched`，在返回用户态的安全点调度。S 态时钟中断若打断了用户进程，也会设置该标志，因此纯忙等的 `spin` 子进程能够被抢占。`do_kill()` 设置 `PF_EXITING`，睡在可打断等待上的进程被唤醒后会在 `do_wait()` 中退出，其余用户进程在 trap 返回前检查该标记。无法修复的用户态访问异常终止当前用户进程。
+`do_yield()` 设置 `need_resched`，并到返回用户态的安全点才调度。S 态时钟中断若打断了用户进程，也会设置该标志，因此不主动让出、持续运行的 `spin` 子进程也能被抢占。`do_kill()` 则设置 `PF_EXITING`，处于可打断等待状态的进程被唤醒后便会在 `do_wait()` 中退出，其余用户进程则在 trap 返回前检查该标记。`exception_handler()` 处理不了的用户态异常（如非法地址、非法指令）会终止当前进程；内核态缺页才会 `panic()`。
+
+#### 最终提示词
+
+为确保边界明确，提示词使用状态转换的方式来描述退出、睡眠、唤醒和回收。对 `kill` 分别规定目标不存在、重复请求和可打断等待的行为，对 `exit` 规定仍在使用的内核栈交给父进程回收；调度验收使用主动让出、一直运行的子进程和被终止的等待者。完整提示词见[提示词 4](prompt.md#提示词-4-退出让出与终止)
 
 #### 实现迭代过程
 
-| 实际现象 | 定位与修复 |
-| --- | --- |
-| 默认编译卡在 `kva2page()`，绕过该诊断后出现链接错误 | 恢复指针类型转换和 `default_pmm_manager` 注册，补齐链接所依赖的 `do_yield()`、`do_kill()` |
-| `forktree` 已显示用户进程全部退出，空闲页数检查仍失败 | SLOB 保留了全空的堆页。限制空闲块在同一物理页内合并，整页空闲时归还物理页分配器 |
-| 评分启动后持续显示时钟输出 | 评分脚本提前构建了未带 `DEBUG_GRADE` 的内核，后续构建复用了 trap 目标文件。取消预构建，由评分流程首次带标志编译 |
-| 完整评分首次得到 `123/130`，`divzero` 输出 `0` | C 的除零表达式是未定义行为。测试改为直接执行 RISC-V `div`，验证结果为 `-1`。复跑得到 `130/130` |
+本模块经历 2 次实现迭代。在 `do_exit()`、`do_yield()`、`do_kill()` 接入 trap 与调度器之后，第一次先让整机编译、启动并正确回收，第二次再修正评分流程与用例预期。
+
+##### 第一次迭代：整机联调
+
+**遇到的问题：**
+
+- 默认编译卡在 `kva2page()`，绕过该诊断后出现链接错误，缺少 `default_pmm_manager`、`do_yield()`、`do_kill()`。
+- `forktree` 已显示用户进程全部退出，空闲页数检查仍失败。
+
+**问题解决策略：**
+
+- 恢复 `kva2page()` 的指针类型转换和 `default_pmm_manager` 注册，并补齐链接所依赖的 `do_yield()`、`do_kill()`。
+- SLOB 保留了全空的堆页。限制空闲块在同一物理页内合并，整页空闲时归还物理页分配器。
+
+##### 第二次迭代：评分流程与用例
+
+**遇到的问题：**
+
+- 评分启动后持续显示时钟输出。
+- 完整评分首次得到 `123/130`，`divzero` 输出 `0`。
+
+**问题解决策略：**
+
+- 评分脚本提前构建了未带 `DEBUG_GRADE` 的内核，后续构建复用了 trap 目标文件。取消预构建，由评分流程首次带标志编译。
+- C 的除零表达式是未定义行为。测试改为直接执行 RISC-V `div`，验证结果为 `-1`。随后重新运行，得到 `130/130`。
 
 ### 扩展练习 Challenge
 
@@ -235,7 +313,7 @@ Total Score: 130/130
 
 **负责人** 2410668-吕昊远
 
-本次用 `hello` 跟踪输出首字符 `H` 的 `SYS_putc`，调用号为 30。内核与用户 ELF 分别提供符号。客户机 GDB 连接 QEMU 后，以 `add-symbol-file obj/__user_hello.out` 加载用户符号，在 `user/libs/syscall.c:18` 下断点；命中后用 `x/8i $pc` 和 `si` 走到 `ecall`（`0x8000a0`），再在 `__alltraps`（`0xffffffffc0200e6c`）和 `sret`（`0xffffffffc0200f32`）下断点。宿主 GDB 附加到 QEMU 进程，在 `riscv_cpu_do_interrupt()` 和 `helper_sret()` 入口下断点，分别观察陷入和返回。
+本次用 `hello` 跟踪输出首字符 `H` 的 `SYS_putc`，调用号为 30。内核与用户 ELF 分别提供符号。客户机 GDB 连接 QEMU 后，以 `add-symbol-file obj/__user_hello.out` 加载用户符号，在 `user/libs/syscall.c:18` 下断点；命中后用 `x/8i $pc` 查看反汇编，再用 `si` 单步执行到 `ecall`（`0x8000a0`），再在 `__alltraps`（`0xffffffffc0200e6c`）和 `sret`（`0xffffffffc0200f32`）下断点。宿主 GDB 附加到 QEMU 进程，在 `riscv_cpu_do_interrupt()` 和 `helper_sret()` 入口下断点，分别观察陷入和返回。
 
 | 观测位置 | `pc` | 实测寄存器与含义 |
 | --- | --- | --- |
@@ -280,7 +358,7 @@ Total Score: 130/130
 - **U 态读不了 S 态 CSR。** 在 `0x8000a0` 处尝试 `p/x $sstatus` 会得到 `remote failure reply '14'`。QEMU 的 GDB stub 读 CSR 仍走 `riscv_csrrw()` 并检查 `env->priv < csr_priv`，所以 `scause`、`sepc`、`sstatus` 只能在 `__alltraps`、`sret` 这些 S 态停靠点读；返回 U 态后只看通用寄存器。这个失败本身也反证了特权级已经切换。
 - **两个 GDB 的暂停关系。** 宿主 GDB 附加的是 QEMU 进程，WSL 的 `ptrace_scope=1` 要求 `sudo`；宿主 GDB 暂停时 QEMU 的 vCPU 线程被 ptrace 停住，所以每一轮都要宿主先 `c`、客户机后 `c`/`si`。`riscv_cpu_do_interrupt` 的断点要在第一次命中后立刻 `d 1`，否则 `sys_putc` 经 `sbi_console_putchar` 发出的 S 态 ecall 会再次命中。
 
-**与大模型的交互。** 这次调试中，大模型主要用在两件事上。遇到问题时先把现象压成一个可验证的问题（哪个函数、哪条指令、哪个断点），让模型给出源码位置或机制，再用 GDB 实测或 QEMU 源码复核：
+**与大模型的交互。** 这次调试中，大模型主要用在两件事上。遇到问题时先把现象归纳成一个可验证的问题（哪个函数、哪条指令、哪个断点），让模型给出源码位置或机制，再用 GDB 实测或 QEMU 源码复核：
 
 1. **定位 QEMU 的 ecall/sret 处理代码。** 先问“QEMU 4.1.1 从 U 态执行 ecall 到进入 S 态、以及 sret 返回，分别经过哪些函数”。模型给出 `riscv_cpu_do_interrupt()`（`target/riscv/cpu_helper.c:503`）和 `helper_sret()`（`target/riscv/op_helper.c:74`），并解释 `ecall_cause_map` 由当前特权级得到异常号、`medeleg` 的 bit 8 决定是否委托给 S 态、`mstatus` 的 SPP/SPIE/SIE 如何更新。随后用宿主 GDB 在两个入口下断点，实测 `exception_index=8`、`medeleg[8]=1`、`priv` 从 0 到 1 再回到 0，与模型给出的流程一致。
 2. **解释断点“看起来不生效”。** 设计客户机流程时，模型指出 QEMU 的断点只在新翻译基本块时检查，插入断点时按当前特权级作废旧块；U 态下内核地址没有 `PTE_U`，作废失败，所以要先 `si`（触发 `tb_flush`）再下内核断点。按这个顺序改成“`si` 到 `ecall` → 下 `__alltraps`/`sret` 断点 → `c`”，断点稳定命中。
@@ -304,6 +382,6 @@ Total Score: 130/130
 
 ### AI 协作开发的经验
 
-把 spec 写成能观察的状态有助于定位错误。以 `fork` 为例，返回 PID 之外还要检查父子链表、子进程返回寄存器和内存回收。COW 也需要结合页号、权限位、引用计数与行为断言，因为只看子进程的输出无法区分两进程是否曾共享物理页。
+把提示词里的验收条件写成能观察的状态有助于定位错误。以 `fork` 为例，返回 PID 之外还要检查父子链表、子进程返回寄存器和内存回收。COW 也需要结合页号、权限位、引用计数与行为断言，因为只看子进程的输出无法区分两进程是否曾共享物理页。
 
-联调把问题划分为工具链、系统行为和验证脚本三个层面。先解决编译及链接，再从 `forktree` 的空闲页断言追到 SLOB，最后核对 `divzero` 的机器指令语义与评分预期。客户机 GDB 则把源码里的调用约定落实到实测的寄存器、栈指针和 PC。
+联调把问题划分为工具链、系统行为和验证脚本三个层面。先解决编译及链接，再根据 `forktree` 的空闲页断言定位到 SLOB，最后核对 `divzero` 的机器指令语义与评分预期。客户机 GDB 则把源码里的调用约定落实到实测的寄存器、栈指针和 PC。
