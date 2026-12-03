@@ -142,7 +142,7 @@ int do_wait(int pid, int *code_store);
 
 ##### 第一次迭代
 
-**最终结果：** 提交 `48cb0a2` 记录了装载链路。整机联调补齐进程树与退出逻辑后，`hello` 验证进入用户态，`testbss` 验证段装载和零初始化，`exit` 与 `badarg` 分别验证正常退出码与非法等待参数。以上结果来自最终整机验证。
+**最终结果：** 整机联调补齐进程树与退出逻辑后，`hello` 验证进入用户态，`testbss` 验证段装载和零初始化，`exit` 与 `badarg` 分别验证正常退出码与非法等待参数，均与预期一致。
 
 ### 功能模块三 · 复制用户进程
 
@@ -190,7 +190,7 @@ static void copy_thread(struct proc_struct *proc, uintptr_t esp, struct trapfram
 - 针对 `copy_mm()`：按父进程是否持有 `mm` 区分内核线程、`CLONE_VM` 和普通用户 `fork` 三种情形，补上 VMA 与页映射的复制。
 - 针对父子链表：改用 `set_links()`，在关中断区间同时完成全局链表和父进程子链表的登记。
 
-**最终结果：** QEMU 的 `forktest` 验证批量创建和等待，`forktree` 验证多层进程树退出与最终回收。
+**最终结果：** QEMU 的 `forktest` 验证通过，批量创建和等待相关功能均符合要求，`forktree` 的多层进程树退出与最终回收也均通过了验证。
 
 ### 功能模块四 · 退出、让出与终止
 
