@@ -5,6 +5,7 @@
 #include <list.h>
 #include <trap.h>
 #include <memlayout.h>
+#include <skew_heap.h>
 
 // process's state in his life cycle
 enum proc_state
@@ -58,6 +59,12 @@ struct proc_struct
     int exit_code;                          // exit code (be sent to parent proc)
     uint32_t wait_state;                    // waiting state
     struct proc_struct *cptr, *yptr, *optr; // relations between processes
+    struct run_queue *rq;                   // running queue contains Process
+    list_entry_t run_link;                  // the entry linked in run queue
+    int time_slice;                         // time slice for occupying the CPU
+    skew_heap_entry_t lab6_run_pool;        // For lab6 only: the entry in the run pool
+    uint32_t lab6_stride;                   // For lab6 only: the current stride of the process
+    uint32_t lab6_priority;                 // For lab6 only: the priority of process, set by lab6_set_priority(uint32_t)
 };
 
 #define PF_EXITING 0x00000001 // getting shutdown
@@ -77,6 +84,9 @@ int kernel_thread(int (*fn)(void *), void *arg, uint32_t clone_flags);
 char *set_proc_name(struct proc_struct *proc, const char *name);
 char *get_proc_name(struct proc_struct *proc);
 void cpu_idle(void) __attribute__((noreturn));
+
+// For lab6, set the process's priority (bigger value will get more CPU time)
+void lab6_set_priority(uint32_t priority);
 
 struct proc_struct *find_proc(int pid);
 int do_fork(uint32_t clone_flags, uintptr_t stack, struct trapframe *tf);

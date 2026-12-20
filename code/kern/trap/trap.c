@@ -15,6 +15,7 @@
 #include <sched.h>
 #include <sync.h>
 #include <sbi.h>
+#include <proc.h>
 
 #define TICK_NUM 100
 
@@ -49,7 +50,6 @@ bool trap_in_kernel(struct trapframe *tf)
 void print_trapframe(struct trapframe *tf)
 {
     cprintf("trapframe at %p\n", tf);
-    // cprintf("trapframe at 0x%x\n", tf);
     print_regs(&tf->gpr);
     cprintf("  status   0x%08x\n", tf->status);
     cprintf("  epc      0x%08x\n", tf->epc);
@@ -95,8 +95,6 @@ void print_regs(struct pushregs *gpr)
 
 extern struct mm_struct *check_mm_struct;
 
-//lab3 请补充你在lab3中的代码
-
 static inline uintptr_t
 interrupt_reason(uintptr_t cause) {
     return cause & ~((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1));
@@ -126,6 +124,7 @@ advance_epc(struct trapframe *tf, size_t len) {
     }
 }
 
+//lab6 function1-2 YOUR CODE update interrupt_handler
 void interrupt_handler(struct trapframe *tf) {
     uintptr_t cause = interrupt_reason(tf->cause);
 
@@ -155,10 +154,6 @@ void interrupt_handler(struct trapframe *tf) {
         ticks ++;
         if (current != NULL && !trap_in_kernel(tf)) {
             current->need_resched = 1;
-        }
-
-        if (ticks % TICK_NUM == 0) {
-            print_ticks();
         }
         break;
 
@@ -194,6 +189,10 @@ void interrupt_handler(struct trapframe *tf) {
     }
 }
 
+void kernel_execve_ret(struct trapframe *tf, uintptr_t kstacktop);
+
+
+//lab5 请补充你在lab5中的代码
 //lab5 function1 2410966 update exception_handler
 
 void exception_handler(struct trapframe *tf) {

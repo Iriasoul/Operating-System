@@ -193,7 +193,7 @@ basic_check(void)
     free_page(p2);
 }
 
-// below code is used to check the first fit allocation algorithm (your EXERCISE 1)
+// LAB2: below code is used to check the first fit allocation algorithm (your EXERCISE 1)
 // NOTICE: You SHOULD NOT CHANGE basic_check, default_check functions!
 static void
 default_check(void)
@@ -270,4 +270,3 @@ const struct pmm_manager default_pmm_manager = {
     .nr_free_pages = default_nr_free_pages,
     .check = default_check,
 };
-

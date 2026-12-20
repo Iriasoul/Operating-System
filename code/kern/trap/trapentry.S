@@ -67,7 +67,7 @@ _save_context:
 
     .macro RESTORE_ALL
 
-    #lab3：填写你在lab3中实现的代码，并进行修改补充
+    #lab5:填写你在lab5中实现的代码
     LOCAL _restore_context
     LOAD s1, 32*REGBYTES(sp)
     LOAD s2, 33*REGBYTES(sp)
@@ -118,7 +118,7 @@ _restore_context:
 __alltraps:
     SAVE_ALL
 
-    #lab3:填写你在lab3中实现的代码
+    #lab3:填写你在lab3中完成的代码
     # sp should be the same as before "jal trap"
     mv a0, sp
     jal trap

@@ -202,6 +202,7 @@ out:
     return ret;
 }
 
+//lab5  请补充你在lab5中的代码
 //lab5 function3 2412449
 int dup_mmap(struct mm_struct *to, struct mm_struct *from)
 {

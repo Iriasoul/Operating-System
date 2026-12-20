@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Inject Lab5 grading tests into a temporary student-tree copy.
+"""Inject Lab6 grading tests into a temporary student-tree copy.
 
 Tests are intentionally inserted only at function boundaries:
-  * proc_init: function tail
-  * init_main: function entry
+  * sched_init: function tail
 
 The injector does not depend on implementation-specific statements such as
 "ret = 0", comments, labels, or a particular final call in a function.
@@ -16,7 +15,7 @@ import sys
 
 
 def die(message):
-    print("[lab5 inject] ERROR: " + message)
+    print("[lab6 inject] ERROR: " + message)
     raise SystemExit(1)
 
 
@@ -141,14 +140,14 @@ def insert_at_function_end(path, name, code):
 
 makefile = os.path.join(root, "Makefile")
 make = read_text(makefile)
-if "kern/test" in make or "test_lab5.h" in make:
+if "kern/test" in make or "test_lab6.h" in make:
     die("The skeleton already contains test hooks; duplicate injection is not allowed")
 if "--wrap=" in make:
     die("Detected leftover --wrap configuration; the grading skeleton must use direct injection")
 
 testdir = os.path.join(root, "kern", "test")
 os.makedirs(testdir, exist_ok=True)
-for name in ("test_lab5.c", "test_lab5.h"):
+for name in ("test_lab6.c", "test_lab6.h"):
     shutil.copyfile(os.path.join(tools, name), os.path.join(testdir, name))
 
 for variable in ("KINCLUDE", "KSRCDIR"):
@@ -161,9 +160,10 @@ for variable in ("KINCLUDE", "KSRCDIR"):
     make = make[:match.end()] + "\n" + variable + "\t+= kern/test" + make[match.end():]
 write_text(makefile, make)
 
-proc = os.path.join(root, "kern", "process", "proc.c")
-insert_include(proc, "test_lab5.h", "proc.h")
-insert_at_function_end(proc, "proc_init", "test_lab5_process_create();")
-insert_at_function_start(proc, "init_main", "test_lab5_syscall();\ntest_lab5_process_control();")
+sched = os.path.join(root, "kern", "schedule", "sched.c")
+insert_include(sched, "test_lab6.h", "default_sched.h")
+insert_at_function_end(sched, "sched_init", "test_lab6_rr_scheduler();\ntest_lab6_stride_scheduler();")
 
-print("lab5 injection complete")
+print("lab6 injection complete")
+
+

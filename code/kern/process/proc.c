@@ -82,8 +82,7 @@ void kernel_thread_entry(void);
 void forkrets(struct trapframe *tf);
 void switch_to(struct context *from, struct context *to);
 
-//lab4 请补充你在lab4中的代码
-
+//lab6 function1-1 YOUR CODE update alloc_proc
 //lab5 function2 2410966 update alloc_proc
 
 //LAB4 function2 2412449
@@ -205,11 +204,6 @@ get_pid(void)
     }
     return last_pid;
 }
-
-
-
-
-
 
 // forkret -- the first kernel entry point of a new thread/process
 // NOTE: the addr of forkret is setted in copy_thread function
@@ -537,7 +531,6 @@ int do_kill(int pid)
     return ret;
 }
 
-
 #define __KERNEL_EXECVE(name, binary, size) ({           \
     cprintf("kernel_execve: pid = %d, name = \"%s\".\n", \
             current->pid, name);                         \
@@ -557,7 +550,6 @@ int do_kill(int pid)
 })
 
 #define KERNEL_EXECVE2(x, xstart, xsize) __KERNEL_EXECVE2(x, xstart, xsize)
-
 
 //lab5 function2 2410966
 
@@ -873,12 +865,11 @@ user_main(void *arg)
 #ifdef TEST
     return KERNEL_EXECVE2(TEST, TESTSTART, TESTSIZE);
 #else
-    return KERNEL_EXECVE(exit);
+    return KERNEL_EXECVE(priority);
 #endif
 }
 
-
-//lab4 进程初始化与调度（从 lab4 分支搬回）
+//lab4 进程初始化与调度
 void proc_init(void)
 {
     list_init(&proc_list);
@@ -941,3 +932,12 @@ void proc_run(struct proc_struct *proc)
     }
 }
 
+// For lab6, set the process's priority (bigger value will get more CPU time)
+void lab6_set_priority(uint32_t priority)
+{
+    cprintf("set priority to %d\n", priority);
+    if (priority == 0)
+        current->lab6_priority = 1;
+    else
+        current->lab6_priority = priority;
+}

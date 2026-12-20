@@ -392,6 +392,64 @@ void exit_range(pde_t *pgdir, uintptr_t start, uintptr_t end)
 }
 
 
+//lab4 请补充你在lab4中的代码
+//LAB4 function1 2410966
+int page_insert(pde_t *pgdir, struct Page *page, uintptr_t la, uint32_t perm)
+{
+    pde_t *pdep1 = &pgdir[PDX1(la)];
+    pde_t old_pdep1 = *pdep1;
+    pte_t *ptep = get_pte(pgdir, la, 1);
+    if (ptep == NULL)
+    {
+        if (!(old_pdep1 & PTE_V) && (*pdep1 & PTE_V))
+        {
+            struct Page *pd_page = pde2page(*pdep1);
+            *pdep1 = old_pdep1;
+            tlb_invalidate(pgdir, la);
+            set_page_ref(pd_page, 0);
+            free_page(pd_page);
+        }
+        return -E_NO_MEM;
+    }
+
+    struct Page *old_page = NULL;
+    if (*ptep & PTE_V)
+    {
+        old_page = pte2page(*ptep);
+    }
+    if (old_page != page)
+    {
+        page_ref_inc(page);
+    }
+
+    *ptep = pte_create(page2ppn(page), perm);
+    tlb_invalidate(pgdir, la);
+
+    if (old_page != NULL && old_page != page && page_ref_dec(old_page) == 0)
+    {
+        free_page(old_page);
+    }
+    return 0;
+}
+
+void page_remove(pde_t *pgdir, uintptr_t la)
+{
+    pte_t *ptep = get_pte(pgdir, la, 0);
+    if (ptep == NULL || !(*ptep & PTE_V))
+    {
+        return;
+    }
+
+    struct Page *page = pte2page(*ptep);
+    *ptep = 0;
+    tlb_invalidate(pgdir, la);
+    if (page_ref_dec(page) == 0)
+    {
+        free_page(page);
+    }
+}
+
+//lab5 请补充你在lab5中的代码
 //lab5 function3 2412449
 int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, bool cow)
 {
@@ -450,64 +508,6 @@ int copy_range(pde_t *to, pde_t *from, uintptr_t start, uintptr_t end, bool cow)
         va += PGSIZE;
     }
     return 0;
-}
-
-//lab4 请补充你在lab4中的代码
-//LAB4 function1 2410966
-int page_insert(pde_t *pgdir, struct Page *page, uintptr_t la, uint32_t perm)
-{
-    pde_t *pdep1 = &pgdir[PDX1(la)];
-    pde_t old_pdep1 = *pdep1;
-    pte_t *ptep = get_pte(pgdir, la, 1);
-    if (ptep == NULL)
-    {
-        
-        if (!(old_pdep1 & PTE_V) && (*pdep1 & PTE_V))
-        {
-            struct Page *pd_page = pde2page(*pdep1);
-            *pdep1 = old_pdep1;
-            tlb_invalidate(pgdir, la);
-            set_page_ref(pd_page, 0);
-            free_page(pd_page);
-        }
-        return -E_NO_MEM;
-    }
-
-    struct Page *old_page = NULL;
-    if (*ptep & PTE_V)
-    {
-        old_page = pte2page(*ptep);
-    }
-    if (old_page != page)
-    {
-        page_ref_inc(page);
-    }
-
-    *ptep = pte_create(page2ppn(page), perm);
-    tlb_invalidate(pgdir, la);
-
-    if (old_page != NULL && old_page != page && page_ref_dec(old_page) == 0)
-    {
-        free_page(old_page);
-    }
-    return 0;
-}
-
-void page_remove(pde_t *pgdir, uintptr_t la)
-{
-    pte_t *ptep = get_pte(pgdir, la, 0);
-    if (ptep == NULL || !(*ptep & PTE_V))
-    {
-        return;
-    }
-
-    struct Page *page = pte2page(*ptep);
-    *ptep = 0;
-    tlb_invalidate(pgdir, la);
-    if (page_ref_dec(page) == 0)
-    {
-        free_page(page);
-    }
 }
 
 // Address spaces share ASID 0, so invalidate this address on the current hart.
