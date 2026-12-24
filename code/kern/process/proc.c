@@ -82,7 +82,7 @@ void kernel_thread_entry(void);
 void forkrets(struct trapframe *tf);
 void switch_to(struct context *from, struct context *to);
 
-//lab6 function1-1 YOUR CODE update alloc_proc
+//lab6 function1-1 2410966 update alloc_proc
 //lab5 function2 2410966 update alloc_proc
 
 //LAB4 function2 2412449

@@ -158,7 +158,23 @@ KSRCDIR		+= kern/init \
 
 KCFLAGS		+= $(addprefix -I,$(KINCLUDE))
 
+# make qemu SCHED=rr|stride|fifo|sjf|cfs [BENCH=1]
+SCHED ?= stride
+ifeq ($(filter $(SCHED),rr stride fifo sjf cfs),)
+$(error Unknown SCHED=$(SCHED))
+endif
+ifneq ($(SCHED),stride)
+KCFLAGS += -DLAB6_SCHED=$(if $(filter rr,$(SCHED)),default,$(SCHED))_sched_class
+endif
+ifeq ($(BENCH),1)
+KCFLAGS += -DSCHED_BENCH
+endif
+
 $(call add_files_cc,$(call listf_cc,$(KSRCDIR)),kernel,$(KCFLAGS))
+
+# These are the only two translation units affected by the switches.
+.PHONY: force-sched-config
+$(call toobj,kern/schedule/sched.c kern/schedule/sched_bench.c): force-sched-config
 
 KOBJS	= $(call read_packet,kernel libs)
 

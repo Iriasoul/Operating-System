@@ -124,7 +124,7 @@ advance_epc(struct trapframe *tf, size_t len) {
     }
 }
 
-//lab6 function1-2 YOUR CODE update interrupt_handler
+//lab6 function1-2 2410966 update interrupt_handler
 void interrupt_handler(struct trapframe *tf) {
     uintptr_t cause = interrupt_reason(tf->cause);
 

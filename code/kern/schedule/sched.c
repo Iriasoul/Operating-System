@@ -52,13 +52,20 @@ void sched_init(void)
 {
     list_init(&timer_list);
 
-    sched_class = &default_sched_class;
+#ifdef LAB6_SCHED
+    sched_class = &LAB6_SCHED;
+#else
+    sched_class = &stride_sched_class;
+#endif
 
     rq = &__rq;
     rq->max_time_slice = MAX_TIME_SLICE;
     sched_class->init(rq);
 
     cprintf("sched class: %s\n", sched_class->name);
+#ifdef SCHED_BENCH
+    sched_benchmark();
+#endif
 }
 
 void wakeup_proc(struct proc_struct *proc)
@@ -73,7 +80,9 @@ void wakeup_proc(struct proc_struct *proc)
             proc->wait_state = 0;
             if (proc != current)
             {
+                proc->waking = 1;
                 sched_class_enqueue(proc);
+                proc->waking = 0;
             }
         }
         else
